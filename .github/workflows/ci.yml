@@ -37,3 +37,47 @@ jobs:
         with:
           name: tb-final
           path: dist/
+
+  deploy-test:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: tb-test
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tb-final
+          path: artifact
+
+      - name: Ejecutar el artefacto en test
+        env:
+          APP_ENV: ${{ vars.APP_ENV }}
+          TARIFA_EQUIPAJE: ${{ vars.TARIFA_EQUIPAJE }}
+          API_KEY_PASARELA: ${{ secrets.API_KEY_PASARELA }}
+        run: |
+          ls artifact
+          mkdir -p app
+          tar -xzf artifact/*.tar.gz -C app
+          node app/src/app.js
+
+  deploy-prod:
+    needs: deploy-test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: tb-prod
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tb-final
+          path: artifact
+
+      - name: Ejecutar el artefacto en prod
+        env:
+          APP_ENV: ${{ vars.APP_ENV }}
+          TARIFA_EQUIPAJE: ${{ vars.TARIFA_EQUIPAJE }}
+          API_KEY_PASARELA: ${{ secrets.API_KEY_PASARELA }}
+        run: |
+          ls artifact
+          mkdir -p app
+          tar -xzf artifact/*.tar.gz -C app
+          node app/src/app.js
