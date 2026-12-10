@@ -1,0 +1,9 @@
+{
+  "name": "tb-final",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node src/app.js"
+  }
+}
