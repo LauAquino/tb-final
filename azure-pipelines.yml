@@ -4,23 +4,71 @@ trigger:
       - main
 pool:
   vmImage: ubuntu-latest
-steps:
-  - task: NodeTool@0
-    inputs:
-      versionSpec: '22.x'
-    displayName: Usar Node 22
-  - script: npm ci
-    displayName: Instalar dependencias exactas
-  - script: npm test
-    displayName: Ejecutar pruebas
-  - script: |
-      VER=$(node -p "require('./package.json').version")
-      SHA=$(git rev-parse --short HEAD)
-      git archive --format=tar.gz -o "$(Build.ArtifactStagingDirectory)/tb-final-$VER-$SHA.tar.gz" HEAD
-      ls -l "$(Build.ArtifactStagingDirectory)"
-    displayName: Empaquetar artefacto identificable
-  - task: PublishPipelineArtifact@1
-    inputs:
-      targetPath: '$(Build.ArtifactStagingDirectory)'
-      artifact: 'tb-final'
-    displayName: Publicar artefacto
+stages:
+  - stage: Build
+    jobs:
+      - job: build
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '22.x'
+            displayName: Usar Node 22
+          - script: npm ci
+            displayName: Instalar dependencias exactas
+          - script: npm test
+            displayName: Ejecutar pruebas
+          - script: |
+              VER=$(node -p "require('./package.json').version")
+              SHA=$(git rev-parse --short HEAD)
+              git archive --format=tar.gz -o "$(Build.ArtifactStagingDirectory)/tb-final-$VER-$SHA.tar.gz" HEAD
+              ls -l "$(Build.ArtifactStagingDirectory)"
+            displayName: Empaquetar artefacto identificable
+          - task: PublishPipelineArtifact@1
+            inputs:
+              targetPath: '$(Build.ArtifactStagingDirectory)'
+              artifact: 'tb-final'
+            displayName: Publicar artefacto
+  - stage: DeployTest
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      - group: tb-test
+    jobs:
+      - deployment: desplegar_test
+        environment: tb-test
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - script: |
+                    ls "$(Pipeline.Workspace)/tb-final"
+                    mkdir -p app
+                    tar -xzf "$(Pipeline.Workspace)"/tb-final/*.tar.gz -C app
+                    node app/src/app.js
+                  displayName: Ejecutar el artefacto en test
+                  env:
+                    APP_ENV: $(APP_ENV)
+                    TARIFA_EQUIPAJE: $(TARIFA_EQUIPAJE)
+                    API_KEY_PASARELA: $(API_KEY_PASARELA)
+  - stage: DeployProd
+    dependsOn: DeployTest
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      - group: tb-prod
+    jobs:
+      - deployment: desplegar_prod
+        environment: tb-prod
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - script: |
+                    ls "$(Pipeline.Workspace)/tb-final"
+                    mkdir -p app
+                    tar -xzf "$(Pipeline.Workspace)"/tb-final/*.tar.gz -C app
+                    node app/src/app.js
+                  displayName: Ejecutar el artefacto en prod
+                  env:
+                    APP_ENV: $(APP_ENV)
+                    TARIFA_EQUIPAJE: $(TARIFA_EQUIPAJE)
+                    API_KEY_PASARELA: $(API_KEY_PASARELA)
